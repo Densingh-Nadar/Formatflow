@@ -1,0 +1,16 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root { --bg:14 15 17; --panel:23 24 27; --panel2:31 32 36; --line:42 44 49; --ink:236 237 239; --muted:140 144 152; --brand:249 115 22; --teal:20 214 164; }
+.light { --bg:244 245 247; --panel:255 255 255; --panel2:240 241 243; --line:221 224 229; --ink:24 26 30; --muted:100 106 116; }
+html, body, #root { height: 100%; }
+body { background: rgb(var(--bg)); color: rgb(var(--ink)); font-family: "Segoe UI", Inter, system-ui, sans-serif; overflow: hidden; }
+::-webkit-scrollbar { width: 10px; } ::-webkit-scrollbar-thumb { background: rgb(var(--line)); border-radius: 6px; }
+@layer components {
+.btn { @apply inline-flex items-center gap-2 rounded-md border border-line bg-panel2 px-3 py-1.5 text-sm hover:border-brand/60 disabled:opacity-40 disabled:hover:border-line; }
+.btn-primary { @apply border-brand bg-brand font-medium text-white hover:bg-brand/90; }
+.input { @apply rounded-md border border-line bg-bg px-2.5 py-1.5 text-sm outline-none focus:border-brand; }
+}
+@keyframes slide { 0% { margin-left: -40%; } 100% { margin-left: 100%; } }
+.indeterminate { width: 40%; animation: slide 1.1s linear infinite; }

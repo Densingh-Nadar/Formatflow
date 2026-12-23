@@ -1,0 +1,31 @@
+const { contextBridge, ipcRenderer, webUtils } = require('electron');
+const inv = (ch) => (...a) => ipcRenderer.invoke(ch, ...a);
+const on = (ch) => (cb) => { const h = (_e, d) => cb(d); ipcRenderer.on(ch, h); return () => ipcRenderer.removeListener(ch, h); };
+contextBridge.exposeInMainWorld('api', {
+  pickFiles: inv('dialog:files'),
+  pickFolder: inv('dialog:folder'),
+  inspect: inv('files:inspect'),
+  pathsFor: (files) => files.map((f) => webUtils.getPathForFile(f)).filter(Boolean),
+  thumb: inv('files:thumb'),
+  runJobs: inv('jobs:run'),
+  cancel: inv('jobs:cancel'),
+  cancelAll: inv('jobs:cancelAll'),
+  onJobUpdate: on('job:update'),
+  thumbs: inv('pdf:thumbs'),
+  thumbsCancel: inv('pdf:thumbs:cancel'),
+  onThumb: on('pdf:thumb'),
+  ocrLangs: inv('ocr:langs'),
+  probe: inv('media:probe'),
+  mediaUrl: inv('media:url'),
+  archiveList: inv('archive:list'),
+  storageInfo: inv('storage:info'),
+  openLangFolder: inv('ocr:folder'),
+  loStatus: inv('lo:status'),
+  openLoPage: inv('lo:download'),
+  history: { list: inv('history:list'), remove: inv('history:remove'), clear: inv('history:clear') },
+  stats: inv('stats'),
+  settings: { get: inv('settings:get'), set: inv('settings:set') },
+  open: inv('shell:open'),
+  show: inv('shell:show'),
+  appInfo: inv('app:info'),
+});
