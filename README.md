@@ -1,49 +1,124 @@
-# FormatFlow: Every File. Every Format. One Place.
-Offline Windows file converter (Electron + React + TypeScript + Tailwind + SQLite).
+# FormatFlow
 
-## Run
-    npm install        # also rebuilds native modules (better-sqlite3, sharp) for Electron
-    npm run dev        # development
-    npm run dist       # builds the Windows installer into /release
+**Every File. Every Format. One Place.**
 
-## Status
-| Area | Status |
+FormatFlow is an offline desktop app for Windows that converts, compresses, edits and manages files: images, PDFs, documents, video, audio and archives. Everything runs on your own computer. There is no cloud, no account, no login and no upload. Your files never leave your PC.
+
+<!--
+Add screenshots here after you take them (Win + Shift + S), save them in docs/screenshots/, then uncomment:
+![Home](docs/screenshots/home.png)
+![PDF to Word](docs/screenshots/pdf-to-word.png)
+-->
+
+## Features
+
+**Image tools**
+- Convert between JPG, PNG, WEBP, TIFF, GIF and ICO
+- Compress and resize images, with batch processing and thumbnails
+
+**PDF tools**
+- Merge, split by page or range, compress
+- Organize pages visually: select, rotate, delete, reorder, extract
+- Images to PDF, PDF to images (JPG or PNG), page numbers, text watermark
+- Page previews for every PDF tool
+
+**Document tools**
+- PDF to Word (keeps headings, paragraphs, bullet lists, tables including bordered forms, merged cells and images)
+- PDF to Excel, PDF to PowerPoint, PDF to text
+- Offline OCR for scanned PDFs and photos (English included, more languages can be added)
+- Word, Excel and PowerPoint to PDF, and DOCX / ODT / RTF / XLS / PPT conversions (uses LibreOffice)
+
+**Video tools** (bundled FFmpeg)
+- Convert (MP4, MKV, MOV, AVI, WEBM), compress with presets or a custom bitrate, with a size estimate
+- Trim, extract audio, make GIFs, extract frames, and preview before converting
+
+**Audio tools**
+- Convert (MP3, AAC, M4A, OGG, Opus, WAV, FLAC), compress, trim, merge, change volume, extract from video
+
+**Archives** (bundled 7-Zip)
+- Create ZIP and 7Z, with optional AES-256 passwords
+- Extract ZIP, 7Z, RAR, TAR, GZ, BZ2 and XZ, view the contents, extract only selected files
+
+**Everywhere**
+- Smart file detection: drop any file and see only the tools that can really work with it
+- Batch queue with per-file progress, cancel, and retry of failed items
+- Conversion history with search and filters, stored locally in SQLite
+- Dark and light themes, settings for defaults, storage information
+
+## Privacy and safety
+
+- 100% offline: no network access is needed to convert files
+- Original files are never modified, and existing files are never overwritten (new files get a number suffix)
+- The real file type is detected from the file contents, not just the extension
+- Archive extraction blocks unsafe paths (zip-slip) and removes links; extracted files are never run
+- Secure Electron setup: context isolation on, Node integration off, sandboxed window, validated IPC
+
+## Install (Windows 10 / 11, 64-bit)
+
+Download the installer from the **Releases** page, run it, then open **FormatFlow** from the Start menu or Windows search.
+The installer is not code-signed, so Windows SmartScreen may warn you: choose **More info > Run anyway**.
+
+Word, Excel and PowerPoint conversions need [LibreOffice](https://www.libreoffice.org/download/) (free) installed once. Everything else works out of the box.
+
+## Build from source
+
+Requirements: Windows, [Node.js](https://nodejs.org/) LTS.
+
+```powershell
+npm install
+npm run dev        # run in development
+npm run dist       # build the installer into the release folder
+```
+
+If the build stops with "Cannot create symbolic link", turn on Windows Developer Mode or run the terminal as Administrator.
+`npm run dist:dir` builds just the app folder without an installer.
+
+## Tech stack
+
+| Area | Technology |
 |---|---|
-| Layout, sidebar, dashboard, smart file detection, history, settings | Working |
-| Image convert / compress / resize (JPG, PNG, WEBP, TIFF, GIF, ICO out) | Working |
-| PDF merge, split, organize pages, page numbers, watermark, images to PDF, PDF to images, previews | Working |
-| PDF compress | Structure optimisation only (no image re-encoding) |
-| PDF to Word / Excel / Text (tables, bullets, images), OCR (offline, English bundled) | Working, best-effort layout |
-| PDF to PowerPoint | Working, slides are page pictures (not editable) |
-| Word/Excel/PowerPoint to PDF, DOCX/ODT/RTF/XLS/PPT conversions | Needs LibreOffice installed (DOCX to TXT and TXT to PDF need nothing) |
-| Video: convert, compress (presets + custom bitrate + size estimate), trim, extract audio, to GIF, extract frames, preview | Working (bundled FFmpeg) |
-| Audio: convert, compress, trim, merge, volume, extract from video, preview | Working (bundled FFmpeg) |
-| Archives: create ZIP/7Z (AES-256 password), extract ZIP/7Z/RAR/TAR/GZ/BZ2/XZ, viewer, extract selected, batch | Working (bundled 7-Zip + unrar) |
-| Batch queue (configurable parallelism, per-file progress and cancel, retry failed) | Working |
-| Password-protect / unlock PDF | Not implemented |
-| Windows installer build, final offline test pass | Phase 5 (run `npm run dist` on Windows) |
+| App shell | Electron |
+| Interface | React, TypeScript, Tailwind CSS, Vite |
+| Database | SQLite (sql.js) |
+| Images | Sharp |
+| PDF | pdf-lib, pdf.js |
+| Documents | docx, ExcelJS, PptxGenJS, mammoth, LibreOffice (optional) |
+| OCR | Tesseract (tesseract.js) |
+| Video and audio | FFmpeg |
+| Archives | 7-Zip, node-unrar-js |
 
-## Third-party components and licences
-FFmpeg (bundled build includes GPL components such as x264), 7-Zip (LGPL, with the unRAR licence restriction for RAR),
-Tesseract OCR (Apache-2.0), pdf.js (Apache-2.0), LibreOffice (MPL, installed separately). Keep their licence notices
-with any installer you distribute, and check the FFmpeg/GPL terms before distributing commercially.
+Heavy work runs in worker threads and child processes, so the interface never freezes and every job can be cancelled.
 
-## Install it like a normal Windows app
-    npm install
-    npm run dist
-This creates `release\FormatFlow-Setup-<version>.exe`. Run it: it installs FormatFlow, adds a Start Menu entry and a desktop icon,
-so you can open it by typing "FormatFlow" in Windows search. Your history and settings are kept if you reinstall or update.
-If the build stops with "Cannot create symbolic link", turn on Windows Developer Mode (Settings > System > For developers)
-or run the terminal as Administrator, then run `npm run dist` again.
-`npm run dist:dir` builds just the app folder (`release\win-unpacked\FormatFlow.exe`) without an installer.
-The installer is not code-signed, so Windows SmartScreen may show "Windows protected your PC": click More info > Run anyway.
+## Project structure
 
-## Bundling LibreOffice into the installer (optional)
-Copy a portable LibreOffice so that `vendor/libreoffice/program/soffice.exe` exists, then run `npm run dist`.
+```
+electron/          main process, secure preload bridge, job queue, database
+electron/engines/  image, PDF, layout analysis, OCR, Office, media (FFmpeg), archive (7-Zip)
+src/               React interface (pages, components, tool definitions)
+scripts/           helper scripts (icon generation)
+build/             app icon
+```
 
-## Architecture
-- `electron/main.js` window, validated IPC, job queue (cancellable), PDF preview streaming, media preview protocol
-- `electron/worker.js` runs each job in a worker thread; `electron/engines/*` image, PDF, layout analysis, OCR, Office, media (FFmpeg), archive (7-Zip/unrar)
-- `electron/db.js` SQLite (sql.js) history and settings; `electron/fileinfo.js` real file-type detection
-- `electron/preload.js` the only bridge to the UI (context isolation on, Node off, sandboxed)
-- `src/` React UI
+## Known limitations
+
+- PDF to Word is best-effort: complex layouts, multi-column pages and unusual fonts may need manual fixing
+- PDF to PowerPoint creates picture slides (the text is not editable)
+- PDF compression only optimises structure; it does not re-compress embedded images
+- RAR files can be extracted but not created
+- Password-protecting and unlocking PDFs is not available yet
+- BMP images are not supported
+- The video preview player cannot play some codecs (such as HEVC), but conversion still works
+
+## Roadmap
+
+- Image crop, rotate, flip and before/after comparison
+- PDF password protect and unlock
+- Phone access over local Wi-Fi
+
+## Licenses of bundled components
+
+FormatFlow bundles or uses FFmpeg (the bundled build includes GPL components such as x264), 7-Zip (LGPL, with the unRAR license restriction), Tesseract OCR (Apache-2.0) and pdf.js (Apache-2.0). LibreOffice (MPL) is installed separately by the user. Check the licenses of these components before redistributing builds of the app.
+
+## License
+
+Choose a license for the FormatFlow source code before publishing it (for example MIT), and add it as a `LICENSE` file.

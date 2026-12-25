@@ -33,7 +33,9 @@ async function readPdf(inp, o, env, warnings, scale) {
 }
 const ocrParas = (t) => t.split(/\n\s*\n/).map((s) => s.replace(/\s*\n\s*/g, ' ').trim()).filter(Boolean);
 
+const ALIGN = { center: D.AlignmentType.CENTER, right: D.AlignmentType.RIGHT };
 const textPara = (b) => new D.Paragraph({
+  alignment: ALIGN[b.align],
   heading: [undefined, D.HeadingLevel.HEADING_1, D.HeadingLevel.HEADING_2, D.HeadingLevel.HEADING_3][b.heading || 0], bullet: b.bullet ? { level: 0 } : undefined, spacing: { after: 120 },
   children: [new D.TextRun({ text: b.text, bold: b.bold, italics: b.italic, color: '000000', size: Math.max(12, Math.round(b.size * 2)) })] });
 
@@ -54,7 +56,9 @@ function gridTable(b, contentPt) {
 
 function buildDocx(pages, body) {
   const sections = pages.map((p) => {
-    const pxW = ((p.width - 72) * 96) / 72, pxH = ((p.height - 72) * 96) / 72, kids = [];
+    // Word page margins follow the PDF's text margins, so lines wrap where they did in the PDF
+    const m = Math.round(Math.min(120, Math.max(24, p.margins ? p.margins.left : 36)));
+    const pxW = ((p.width - 2 * m) * 96) / 72, pxH = ((p.height - 72) * 96) / 72, kids = [];
     if (p.ocrText !== undefined) ocrParas(p.ocrText).forEach((t) => kids.push(new D.Paragraph({ children: [new D.TextRun({ text: t, size: Math.round(body * 2) })], spacing: { after: 120 } })));
     else if (p.pageImage) {
       let w = pxW, h = (pxW * p.height) / p.width; if (h > pxH) { h = pxH; w = (pxH * p.width) / p.height; }
@@ -63,9 +67,9 @@ function buildDocx(pages, body) {
       for (const b of blocks(p, body)) {
         if (b.type === 'img') {
           let w = (b.w * 96) / 72, h = (b.h * 96) / 72; const s = Math.min(1, pxW / w, pxH / h); w *= s; h *= s;
-          kids.push(new D.Paragraph({ children: [new D.ImageRun({ type: b.fmt, data: b.data, transformation: { width: Math.max(1, Math.round(w)), height: Math.max(1, Math.round(h)) } })], spacing: { after: 120 } }));
+          kids.push(new D.Paragraph({ alignment: ALIGN[b.align], children: [new D.ImageRun({ type: b.fmt, data: b.data, transformation: { width: Math.max(1, Math.round(w)), height: Math.max(1, Math.round(h)) } })], spacing: { after: 120 } }));
         } else if (b.type === 'gtable') {
-          kids.push(gridTable(b, ((p.width - 72)), body), new D.Paragraph(''));
+          kids.push(gridTable(b, p.width - 2 * m), new D.Paragraph(''));
         } else if (b.type === 'table') {
           kids.push(new D.Table({ width: { size: 100, type: D.WidthType.PERCENTAGE },
             rows: b.rows.map((r) => new D.TableRow({ children: r.map((t) => new D.TableCell({ width: { size: Math.floor(100 / r.length), type: D.WidthType.PERCENTAGE }, children: [new D.Paragraph({ children: [new D.TextRun({ text: t, size: Math.round(body * 2) })] })] })) })) }));
@@ -76,7 +80,7 @@ function buildDocx(pages, body) {
       }
     }
     if (!kids.length) kids.push(new D.Paragraph(''));
-    return { properties: { page: { size: { width: Math.round(p.width * 20), height: Math.round(p.height * 20) }, margin: { top: 720, bottom: 720, left: 720, right: 720 } } }, children: kids };
+    return { properties: { page: { size: { width: Math.round(p.width * 20), height: Math.round(p.height * 20) }, margin: { top: 720, bottom: 720, left: m * 20, right: m * 20 } } }, children: kids };
   });
   return D.Packer.toBuffer(new D.Document({ styles: { default: { document: { run: { font: 'Arial' } } } }, sections }));
 }

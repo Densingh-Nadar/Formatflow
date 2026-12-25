@@ -38,9 +38,10 @@ function groupLines(items, join) {
   return raw.map((l) => {
     l.items.sort((a, b) => a.x - b.x);
     let bullet = false;
-    const f = l.items[0], m = f.str.match(BULLET);
+    const f = l.items[0], m = f.str.match(BULLET), bx = f.x;
     if (m && f.str.trim().length === 1 && l.items.length > 1) { bullet = true; l.items.shift(); }
     else if (m && f.str.length > m[0].length) { bullet = true; f.str = f.str.slice(m[0].length); }
+    if (bullet && l.items.length) l.size = Math.max(...l.items.map((i) => i.size)); // the bullet symbol is often drawn larger than the text: size the line by its text
     const cells = []; let cur = null, bold = 0, ital = 0, chars = 0;
     for (const it of l.items) {
       const gap = cur ? it.x - cur.xEnd : 0;
@@ -51,7 +52,7 @@ function groupLines(items, join) {
       else { cur.text += (gap > it.size * 0.12 && !cur.text.endsWith(' ') && !it.str.startsWith(' ') ? ' ' : '') + it.str; cur.xEnd = it.x + it.w; }
     }
     cells.forEach((c) => (c.text = clean(c.text).trim()));
-    return { y: l.y, size: l.size, cells, text: cells.map((c) => c.text).join(join ? ' ' : '  '), bold: bold > chars * 0.6, italic: ital > chars * 0.6, bullet, x: cells[0].x, xEnd: cells[cells.length - 1].xEnd };
+    return { y: l.y, size: l.size, cells, text: cells.map((c) => c.text).join(join ? ' ' : '  '), bold: bold > chars * 0.6, italic: ital > chars * 0.6, bullet, x: cells[0].x, bx, xEnd: cells[cells.length - 1].xEnd };
   });
 }
 
@@ -191,6 +192,14 @@ exports.bodySize = (pages) => {
   for (const p of pages) for (const l of p.sizeLines || []) { const k = Math.round(l.size * 2) / 2; weight.set(k, (weight.get(k) || 0) + l.text.length); }
   let best = 11, bw = 0;
   for (const [k, w] of weight) if (w > bw) { best = k; bw = w; }
+  // text margins: the most common left edge, and the 95th percentile of line ends (used to spot centered / right-aligned text)
+  const lefts = new Map(), ends = [];
+  for (const p of pages) for (const l of p.lines || []) { const k = Math.round(l.bx ?? l.x); if (k < p.width * 0.4) lefts.set(k, (lefts.get(k) || 0) + l.text.length); ends.push(l.xEnd); }
+  let left = 36, lw = 0;
+  for (const [k, w] of lefts) if (w > lw) { left = k; lw = w; }
+  ends.sort((a, b) => a - b);
+  const p95 = ends.length ? ends[Math.min(ends.length - 1, Math.floor(ends.length * 0.95))] : 0;
+  for (const p of pages) p.margins = { left, right: p95 > p.width * 0.5 ? Math.min(p95, p.width - 10) : p.width - left };
   return best;
 };
 
@@ -200,7 +209,23 @@ const headingLevel = (l, body) => (l.bullet ? 0 : l.size >= body * 1.6 ? 1 : l.s
 // flow = [{top, l?|i?|t?}] sorted top-down -> blocks. opts.joinAll: wrap-join every line (used inside table cells)
 function flowBlocks(flow, body, opts) {
   const ls = flow.filter((f) => f.l).map((f) => f.l);
-  const left = ls.length ? Math.min(...ls.map((l) => l.x)) : 0, right = ls.length ? Math.max(...ls.map((l) => l.xEnd)) : 0, slack = 0.15 * (right - left);
+  const left = opts.left ?? (ls.length ? Math.min(...ls.map((l) => l.x)) : 0), right = opts.right ?? (ls.length ? Math.max(...ls.map((l) => l.xEnd)) : 0), slack = 0.15 * (right - left);
+  const center = opts.center ?? (left + right) / 2, tol = opts.tol ?? 5, minGap = opts.minGap ?? 10, tolR = opts.tolR ?? 4, minLeftR = opts.minLeftR ?? 30, span = right - left;
+  // center / right / left, judged from where the text really sits between the margins
+  const alignOf = (l) => {
+    if (l.bullet || span <= 0) return 'left';
+    const w = l.xEnd - l.x, gl = l.x - left, gr = right - l.xEnd;
+    if (w >= 0.8 * span) return 'left'; // long lines are body text; centered text (titles, footers, captions) is short
+    if (Math.abs((l.x + l.xEnd) / 2 - center) <= tol && gl >= minGap && gr >= minGap) return 'center';
+    if (gr <= tolR && gl >= minLeftR) return 'right';
+    return 'left';
+  };
+  const imgAlign = (i) => {
+    if (span <= 0) return 'left';
+    if (Math.abs(i.x + i.w / 2 - center) <= Math.max(6, tol)) return 'center';
+    if (i.w < 0.97 * span && Math.abs(i.x + i.w - right) <= 6 && i.x - left >= 30) return 'right';
+    return 'left';
+  };
   const out = []; let para = null, tbl = null, prev = null;
   const flush = () => {
     if (para) { out.push(para); para = null; }
@@ -211,7 +236,7 @@ function flowBlocks(flow, body, opts) {
     }
   };
   for (const f of flow) {
-    if (f.i) { flush(); out.push({ type: 'img', ...f.i }); prev = null; continue; }
+    if (f.i) { flush(); out.push({ type: 'img', ...f.i, align: imgAlign(f.i) }); prev = null; continue; }
     if (f.t) { flush(); out.push(f.t.block); prev = null; continue; }
     const l = f.l;
     if (!opts.joinAll && l.cells.length >= 2) {
@@ -221,11 +246,14 @@ function flowBlocks(flow, body, opts) {
       prev = l; continue;
     }
     if (tbl) flush();
-    const h = headingLevel(l, body);
+    const h = headingLevel(l, body), al = alignOf(l);
+    // lines are joined into one paragraph only if they look like one wrapped paragraph: same alignment and the previous line ran (almost) to the margin
+    const pa = para ? para.align : al; // a wrapped line keeps the alignment of the paragraph it continues
+    const full = pa === 'left' ? prev && prev.xEnd >= right - slack : prev && prev.xEnd - prev.x >= 0.85 * span;
     const cont = para && !para.heading && !h && !l.bullet && Math.abs(para.size - l.size) < 0.6 && para.bold === l.bold && prev && prev.y - l.y < l.size * 1.7
-      && (!para.bullet || l.x >= para.x - 3) && (opts.joinAll || prev.xEnd >= right - slack);
+      && (!para.bullet || l.x >= para.x - 3) && (opts.joinAll || full);
     if (cont) para.text = joinText(para.text, l.text);
-    else { flush(); para = { type: 'p', text: l.text, size: l.size, bold: l.bold || h > 0, italic: l.italic, heading: h, bullet: l.bullet, x: l.x }; }
+    else { flush(); para = { type: 'p', text: l.text, size: l.size, bold: l.bold || h > 0, italic: l.italic, heading: h, bullet: l.bullet, x: l.x, align: al }; }
     prev = l;
   }
   flush();
@@ -240,8 +268,10 @@ exports.blocks = (page, body) => {
     ...page.tables.map((t) => ({
       top: t.bbox.y2,
       t: { block: { type: 'gtable', xs: t.xs, rows: t.rows, cols: t.cols, cells: t.cells.map((c) => ({ r: c.r, c: c.c, cs: c.cs, rs: c.rs,
-        paras: flowBlocks(c.lines.map((l) => ({ top: l.y + l.size, l })).sort((a, b) => b.top - a.top), body, { joinAll: true }) })) } },
+        paras: flowBlocks(c.lines.map((l) => ({ top: l.y + l.size, l })).sort((a, b) => b.top - a.top), body,
+          { joinAll: true, left: t.xs[c.c], right: t.xs[c.c + c.cs], center: (t.xs[c.c] + t.xs[c.c + c.cs]) / 2, tol: 3.5, minGap: 5, tolR: 8, minLeftR: 14 }) })) } },
     })),
   ].sort((a, b) => b.top - a.top);
-  return flowBlocks(flow, body, {});
+  const m = page.margins;
+  return flowBlocks(flow, body, m ? { left: m.left, right: m.right, center: page.width / 2 } : {});
 };
