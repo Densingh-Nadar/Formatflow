@@ -25,6 +25,7 @@ contextBridge.exposeInMainWorld('api', {
   history: { list: inv('history:list'), remove: inv('history:remove'), clear: inv('history:clear') },
   stats: inv('stats'),
   settings: { get: inv('settings:get'), set: inv('settings:set') },
+  renameFile: inv('file:rename'),
   open: inv('shell:open'),
   show: inv('shell:show'),
   appInfo: inv('app:info'),

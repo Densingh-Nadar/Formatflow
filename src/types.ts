@@ -14,6 +14,7 @@ export interface Api {
   history: { list(q: string, t: string): Promise<HistoryRow[]>; remove(id: number): Promise<void>; clear(): Promise<void> };
   stats(): Promise<Stats>;
   settings: { get(): Promise<Settings>; set(p: Partial<Settings>): Promise<Settings> };
+  renameFile(p: string, newName: string): Promise<{ path?: string; name?: string; error?: string }>;
   open(p: string): Promise<void>; show(p: string): Promise<void>;
   appInfo(): Promise<{ version: string; dbPath: string }>;
   thumbs(path: string, token: string, max: number): Promise<void>; thumbsCancel(token: string): Promise<void>;

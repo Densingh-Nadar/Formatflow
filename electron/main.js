@@ -154,6 +154,28 @@ function stopPreview(token) {
   if (preview && (!token || preview.token === token)) { preview.w.terminate(); preview = null; }
 }
 
+// Windows file names: no path characters, no reserved names, no trailing dots/spaces
+function cleanName(raw) {
+  const n = String(raw ?? '').trim().replace(/[. ]+$/, '');
+  if (!n) throw new Error('Type a name for the file.');
+  if (n.length > 180) throw new Error('That name is too long.');
+  if (/[<>:"/\\|?*\x00-\x1f]/.test(n)) throw new Error('A name cannot contain \\ / : * ? " < > |');
+  if (/^(con|prn|aux|nul|com[1-9]|lpt[1-9])(\..*)?$/i.test(n)) throw new Error('Windows does not allow that name.');
+  return n;
+}
+function renameOutput(p, newName) {
+  if (!pathAllowed(p)) throw new Error('This file was not created by FormatFlow, so it cannot be renamed here.');
+  const st = fs.statSync(p), ext = st.isFile() ? path.extname(p) : '';
+  let base = cleanName(newName);
+  if (ext && base.toLowerCase().endsWith(ext.toLowerCase())) base = base.slice(0, -ext.length) || base; // user typed the extension too
+  const target = path.join(path.dirname(p), base + ext);
+  if (target === p) return { path: p, name: path.basename(p) };
+  if (fs.existsSync(target) && target.toLowerCase() !== p.toLowerCase()) throw new Error(`A file named "${base + ext}" already exists in that folder.`);
+  fs.renameSync(p, target);
+  db.renamePath(p, target);
+  return { path: target, name: path.basename(target) };
+}
+
 const pathAllowed = (p) => typeof p === 'string' && fs.existsSync(p) && db.knowsPath(p, db.getSettings().outDir);
 
 // Behave like a normal Windows app: one window only (starting it again just focuses the open one)
@@ -261,6 +283,7 @@ app.whenReady().then(async () => {
   ipcMain.handle('stats', () => db.stats());
   ipcMain.handle('settings:get', () => db.getSettings());
   ipcMain.handle('settings:set', (_e, patch) => db.setSettings(patch));
+  ipcMain.handle('file:rename', (_e, p, name) => { try { return renameOutput(String(p), name); } catch (e) { return { error: e.message }; } });
   ipcMain.handle('shell:open', (_e, p) => { if (pathAllowed(p)) return shell.openPath(p); });
   ipcMain.handle('shell:show', (_e, p) => { if (pathAllowed(p)) shell.showItemInFolder(p); });
   ipcMain.handle('app:info', () => ({ version: app.getVersion(), dbPath: path.join(app.getPath('userData'), 'formatflow.db') }));

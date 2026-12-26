@@ -51,6 +51,7 @@ exports.listHistory = (q, t) => {
   const cond = pre.length ? ' AND (' + pre.map(() => 'type LIKE ?').join(' OR ') + ')' : '';
   return all(`SELECT * FROM history WHERE name LIKE ?${cond} ORDER BY id DESC LIMIT 500`, [`%${q}%`, ...pre.map((x) => x + '%')]);
 };
+exports.renamePath = (oldP, newP) => run('UPDATE history SET out_path=? WHERE out_path=?', [newP, oldP]);
 exports.removeHistory = (id) => run('DELETE FROM history WHERE id=?', [id]);
 exports.clearHistory = () => run('DELETE FROM history');
 exports.stats = () => ({

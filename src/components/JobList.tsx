@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Ban, CheckCircle2, XCircle, AlertTriangle, RotateCcw, FolderOpen } from 'lucide-react';
+import { Ban, CheckCircle2, XCircle, AlertTriangle, RotateCcw, FolderOpen, Pencil, Check, X } from 'lucide-react';
 import type { JobUpdate } from '../types';
 import { fmtSize } from '../lib/format';
 
@@ -35,6 +35,19 @@ export default function JobList({ jobs }: { jobs: ReturnType<typeof useJobs> }) 
   const { rows, order } = jobs;
   const [, tick] = useState(0);
   useEffect(() => { tick((x) => x + 1); }, [order]);
+  // renaming: which result is being edited, what was typed, and the new path of results already renamed
+  const [editing, setEditing] = useState<string | null>(null);
+  const [draft, setDraft] = useState('');
+  const [renameErr, setRenameErr] = useState('');
+  const [renamed, setRenamed] = useState<Record<string, string>>({});
+  const baseOf = (p: string) => p.split(/[\\/]/).pop() || p;
+  const splitExt = (name: string) => { const i = name.lastIndexOf('.'); return i > 0 ? [name.slice(0, i), name.slice(i)] : [name, '']; };
+  const startRename = (id: string, path: string, isFolder: boolean) => { const [b, e] = splitExt(baseOf(path)); setDraft(isFolder ? baseOf(path) : b); setRenameErr(''); setEditing(id); void e; };
+  const saveRename = async (id: string, path: string) => {
+    const res = await window.api.renameFile(path, draft);
+    if (res.error || !res.path) return setRenameErr(res.error || 'Could not rename the file.');
+    setRenamed((r) => ({ ...r, [id]: res.path! })); setEditing(null); setRenameErr('');
+  };
   if (!order.length) return null;
   const list = order.map((id) => rows[id]).filter(Boolean);
   const n = (s: string) => list.filter((r) => r.status === s).length, failed = n('error') + n('cancelled'), done = list.filter((r) => r.status === 'done' && r.outputs?.length);
@@ -48,7 +61,7 @@ export default function JobList({ jobs }: { jobs: ReturnType<typeof useJobs> }) 
           {n('running') + n('queued') > 0 && <span><b className="text-brand">{n('running')}</b> running · <b>{n('queued')}</b> waiting</span>}
           <span className="flex-1" />
           {failed > 0 && !jobs.active && <button className="btn px-2 py-0.5 text-xs" onClick={jobs.retry}><RotateCcw size={12} />Retry {failed} failed</button>}
-          {done.length > 0 && <button className="btn px-2 py-0.5 text-xs" onClick={() => window.api.show(done[0].outputs![0].path)}><FolderOpen size={12} />Open output folder</button>}
+          {done.length > 0 && <button className="btn px-2 py-0.5 text-xs" onClick={() => window.api.show(renamed[done[0].id] ?? done[0].outputs![0].path)}><FolderOpen size={12} />Open output folder</button>}
         </div>
       )}
       {list.map((r) => {
@@ -63,18 +76,37 @@ export default function JobList({ jobs }: { jobs: ReturnType<typeof useJobs> }) 
             </div>
             {live && <div className="mt-2 h-1.5 overflow-hidden rounded bg-panel2"><div className={`h-full rounded bg-brand ${r.status === 'running' && !r.progress ? 'indeterminate' : ''}`} style={r.progress ? { width: `${r.progress}%` } : r.status === 'queued' ? { width: 0 } : undefined} /></div>}
             {r.status === 'error' && <div className="mt-1.5 text-xs text-red-400">{r.error}</div>}
-            {r.status === 'done' && r.outputs && (
-              <>
-                <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-muted">
-                  <span>{fmtSize(inS)} → {fmtSize(outS)}{inS > 0 && outS > 0 && ` (${(((outS - inS) / inS) * 100).toFixed(0)}%)`}{r.outputs.length > 1 && ` · ${r.outputs.length} files`}</span>
-                  <span className="flex-1" />
-                  <button className="btn px-2 py-0.5 text-xs" onClick={() => window.api.open(r.outputs![0].path)}>Open</button>
-                  <button className="btn px-2 py-0.5 text-xs" onClick={() => window.api.show(r.outputs![0].path)}>Show in folder</button>
-                </div>
-                {r.note && <div className="mt-1.5 text-xs text-muted">{r.note}</div>}
-                {r.warnings?.map((w, i) => <div key={i} className="mt-1.5 flex items-start gap-1.5 text-xs text-brand"><AlertTriangle size={13} className="mt-0.5 shrink-0" />{w}</div>)}
-              </>
-            )}
+            {r.status === 'done' && r.outputs && (() => {
+              const single = r.outputs.length === 1, path = renamed[id] ?? r.outputs[0].path, name = baseOf(path), [stem, ext] = splitExt(name);
+              const isFolder = single && !/\.[A-Za-z0-9]{1,5}$/.test(name);
+              return (
+                <>
+                  <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-muted">
+                    <span>{single && <span className="text-ink">{name} · </span>}{fmtSize(inS)} → {fmtSize(outS)}{inS > 0 && outS > 0 && ` (${(((outS - inS) / inS) * 100).toFixed(0)}%)`}{!single && ` · ${r.outputs.length} files`}</span>
+                    <span className="flex-1" />
+                    {editing !== id && <>
+                      <button className="btn px-2 py-0.5 text-xs" onClick={() => window.api.open(path)}>Open</button>
+                      <button className="btn px-2 py-0.5 text-xs" onClick={() => window.api.show(path)}>Show in folder</button>
+                      {single && <button className="btn px-2 py-0.5 text-xs" onClick={() => startRename(id, path, isFolder)}><Pencil size={12} />Rename</button>}
+                    </>}
+                  </div>
+                  {editing === id && (
+                    <div className="mt-2 flex flex-wrap items-center gap-2">
+                      <input autoFocus className="input min-w-0 flex-1 py-1 text-sm" value={draft} spellCheck={false}
+                        onFocus={(e) => e.currentTarget.select()} onChange={(e) => { setDraft(e.target.value); setRenameErr(''); }}
+                        onKeyDown={(e) => { if (e.key === 'Enter') saveRename(id, path); if (e.key === 'Escape') setEditing(null); }} />
+                      {!isFolder && <span className="text-sm text-muted">{ext}</span>}
+                      <button className="btn btn-primary px-2.5 py-1 text-xs" onClick={() => saveRename(id, path)}><Check size={13} />Save</button>
+                      <button className="btn px-2 py-1 text-xs" onClick={() => setEditing(null)}><X size={13} />Cancel</button>
+                      {renameErr && <div className="w-full text-xs text-red-400">{renameErr}</div>}
+                    </div>
+                  )}
+                  {renamed[id] && editing !== id && <div className="mt-1.5 text-xs text-teal">Renamed. The file is now called {stem}{ext}</div>}
+                  {r.note && <div className="mt-1.5 text-xs text-muted">{r.note}</div>}
+                  {r.warnings?.map((w, i) => <div key={i} className="mt-1.5 flex items-start gap-1.5 text-xs text-brand"><AlertTriangle size={13} className="mt-0.5 shrink-0" />{w}</div>)}
+                </>
+              );
+            })()}
           </div>
         );
       })}
